@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>상현이 런 FINAL</title>
+
+<style>
+body{margin:0;overflow:hidden;background:white;font-family:monospace;}
+canvas{display:block;background:white;}
+#distance{position:absolute;top:15px;right:20px;font-size:18px;}
+#message{position:absolute;bottom:140px;width:100%;text-align:center;font-size:18px;}
+#result{position:absolute;top:40%;width:100%;text-align:center;font-size:28px;font-weight:bold;}
+.heart{position:absolute;top:15px;font-size:24px;transition: transform 0.5s, opacity 0.5s;}
+.pop{transform: scale(2);opacity:0;}
+#startScreen{
+position:absolute;
+width:100%;
+height:100%;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:22px;
+background:white;
+z-index:10;
+}
+</style>
+</head>
+<body>
+
+<div id="startScreen">터치해서 시작하기 🎮</div>
+<div id="heartsContainer"></div>
+<div id="distance">0 m</div>
+<div id="message"></div>
+<div id="result"></div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=window.innerWidth;
+canvas.height=window.innerHeight;
+let groundY=canvas.height-80;
+
+let player={x:100,y:groundY,width:30,height:40,velocityY:0,jumping:false};
+let gravity=1;
+let obstacles=[];
+let speed=6;
+let hearts=3;
+let distance=0;
+let girlX=20;
+let stopped=false;
+let gameOver=false;
+let girlSpeed=0.3;
+let audioStarted=false;
+let beatInterval;
+let tempo=800; // 브금 템포(ms)
+
+let messages=[
+"상현아 어디가","상현아 나 두고 가지마","홍상현 이리 안 와?",
+"상현아 미안해 나한테 와줘","상현아 나 무서워",
+"좋은 말로 할 때 돌아와","넌 나뿐이잖아",
+"어디가어디가어디가어디가","날 힘들게 하지마"
+];
+
+function renderHearts(){
+const c=document.getElementById("heartsContainer");
+c.innerHTML="";
+for(let i=0;i<hearts;i++){
+let h=document.createElement("div");
+h.className="heart";
+h.style.left=(20+i*30)+"px";
+h.innerHTML="❤️";
+c.appendChild(h);
+}
+}
+renderHearts();
+
+function popHeart(){
+let c=document.getElementById("heartsContainer");
+let last=c.lastChild;
+if(last){
+last.classList.add("pop");
+setTimeout(()=>last.remove(),500);
+}
+}
+
+// 🎵 브금 생성
+let audioCtx;
+function startMusic(){
+audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+beatInterval=setInterval(playBeat,tempo);
+}
+
+function playBeat(){
+if(!audioCtx) return;
+let osc=audioCtx.createOscillator();
+let gain=audioCtx.createGain();
+osc.type="sine";
+osc.frequency.value=120;
+gain.gain.value=0.1;
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+osc.start();
+osc.stop(audioCtx.currentTime+0.1);
+}
+
+// 점점 템포 상승 (너무 빠르지 않게)
+function increaseTempo(){
+if(tempo>500){
+tempo-=10;
+clearInterval(beatInterval);
+beatInterval=setInterval(playBeat,tempo);
+}
+}
+
+document.addEventListener("keydown",jump);
+document.addEventListener("touchstart",jump);
+
+function jump(e){
+if(!audioStarted){
+audioStarted=true;
+document.getElementById("startScreen").style.display="none";
+startMusic();
+update();
+}
+if(!player.jumping && !gameOver){
+player.velocityY=-18;
+player.jumping=true;
+}
+}
+
+function createObstacle(){
+obstacles.push({x:canvas.width,y:groundY,width:20,height:40});
+}
+setInterval(createObstacle,2000);
+
+function update(){
+if(gameOver) return;
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+// ground
+ctx.fillRect(0,groundY+40,canvas.width,3);
+
+// player
+player.velocityY+=gravity;
+player.y+=player.velocityY;
+if(player.y>=groundY){player.y=groundY;player.jumping=false;}
+ctx.fillRect(player.x,player.y,player.width,player.height);
+
+// obstacles
+for(let i=0;i<obstacles.length;i++){
+obstacles[i].x-=speed;
+ctx.fillRect(obstacles[i].x,obstacles[i].y,obstacles[i].width,obstacles[i].height);
+
+if(player.x<obstacles[i].x+obstacles[i].width &&
+player.x+player.width>obstacles[i].x &&
+player.y<obstacles[i].y+obstacles[i].height &&
+player.y+player.height>obstacles[i].y){
+stopped=true;
+speed=0;
+setTimeout(()=>{speed=6;stopped=false;},1000);
+}
+}
+
+// girl chasing
+if(!stopped){
+girlSpeed+=0.00005;
+girlX+=girlSpeed;
+increaseTempo(); // 템포 상승
+}
+ctx.fillRect(girlX,groundY,30,40);
+
+if(girlX>=player.x){
+hearts--;
+popHeart();
+
+// 📳 진동
+if(navigator.vibrate){
+navigator.vibrate(300);
+}
+
+girlX=20;
+girlSpeed=0.3;
+renderHearts();
+
+if(hearts<=0){endGame(false);}
+}
+
+// distance
+distance++;
+document.getElementById("distance").innerHTML=distance+" m";
+if(distance>=7200){endGame(true);}
+
+requestAnimationFrame(update);
+}
+
+function endGame(success){
+gameOver=true;
+clearInterval(beatInterval);
+if(success){
+document.getElementById("result").innerHTML=
+"상현이의 행복한 생일파티에 초대할게 🎉";
+}else{
+document.getElementById("result").innerHTML=
+"상현이는 내년 생일까지 한 눈 팔지 못해<br>상현이는 내 거야 ♡";
+}
+}
+
+function showMessage(){
+if(gameOver) return;
+let msg=messages[Math.floor(Math.random()*messages.length)];
+document.getElementById("message").innerHTML=msg;
+setTimeout(()=>{document.getElementById("message").innerHTML="";},2000);
+}
+setInterval(showMessage,3000);
+</script>
+</body>
+</html>
